@@ -11,6 +11,7 @@ export const SOCIAL_LINKS = [
   { label: 'X', href: 'https://x.com/DMDSwap' },
   { label: 'Telegram', href: 'https://t.me/DMDSwap' },
   { label: 'DOCS Guide', href: '/docs/DMDSwap_Document_Guide.pdf' },
+  { label: 'Roadmap', href: '/docs/DMDSwap_Roadmap_2026_2029.pdf' },
 ] as const
 
 export const dmdChain = defineChain({
