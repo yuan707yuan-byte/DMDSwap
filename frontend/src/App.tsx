@@ -2,6 +2,7 @@ import { Header } from './components/Header'
 import { Toasts } from './components/Toasts'
 import { IS_DEPLOYED, SOCIAL_LINKS } from './lib/config'
 import { AppProvider, useApp } from './store'
+import { AnalyticsView } from './views/AnalyticsView'
 import { LiquidityView } from './views/LiquidityView'
 import { PoolsView } from './views/PoolsView'
 import { SendView } from './views/SendView'
@@ -25,6 +26,7 @@ function Shell() {
         {tab === 'liquidity' && <LiquidityView />}
         {tab === 'send' && <SendView />}
         {tab === 'pools' && <PoolsView />}
+        {tab === 'analytics' && <AnalyticsView />}
       </main>
       <footer className="footer">
         {SOCIAL_LINKS.map((l) => (

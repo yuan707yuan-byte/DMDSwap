@@ -15,7 +15,7 @@ import { currentChainId, discoverWallets, ensureDmdChain, requestAccount, type W
 export type Settings = { slippageBps: number; deadlineMin: number; unlimitedApproval: boolean }
 export type Toast = { id: number; title: string; body?: string; status: 'pending' | 'success' | 'error'; hash?: Hash }
 export type TxStep = { label: string; call?: ContractCall; transfer?: { to: Address; value: bigint } }
-export type Tab = 'swap' | 'liquidity' | 'send' | 'pools'
+export type Tab = 'swap' | 'liquidity' | 'send' | 'pools' | 'analytics'
 
 type App = {
   wallets: WalletInfo[]
@@ -84,12 +84,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [official, setOfficial] = useState<Token[]>(OFFICIAL_TOKENS)
   const [refreshKey, setRefreshKey] = useState(0)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [tab, setTab] = useState<Tab>('swap')
+  const [tab, setTab] = useState<Tab>(() => (window.location.pathname.replace(/\/+$/, '') === '/analytics' ? 'analytics' : 'swap'))
   const [liquidityPrefill, setLiquidityPrefill] = useState<[Token, Token] | null>(null)
   const toastId = useRef(0)
   const walletClient = useRef<WalletClient | null>(null)
 
   useEffect(() => discoverWallets(setWallets), [])
+
+  // The Analytics tab has its own address (dmdswap.xyz/analytics) so it can be shared; the other tabs live at /.
+  useEffect(() => {
+    try {
+      const onAnalytics = window.location.pathname.replace(/\/+$/, '') === '/analytics'
+      if (onAnalytics !== (tab === 'analytics')) {
+        window.history.replaceState(null, '', (tab === 'analytics' ? '/analytics' : '/') + window.location.search + window.location.hash)
+      }
+    } catch { /* ignore */ }
+  }, [tab])
 
   // Refuse to trade against a stale or mismatched configuration (checked once the network answers).
   const chainUp = !!block

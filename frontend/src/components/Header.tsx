@@ -5,7 +5,7 @@ import { useApp, type Tab } from '../store'
 import { Avatar, Logo } from './Brand'
 import { Modal } from './Modal'
 
-const TABS: [Tab, string][] = [['swap', 'Swap'], ['liquidity', 'Liquidity'], ['send', 'Send'], ['pools', 'Pools']]
+const TABS: [Tab, string][] = [['swap', 'Swap'], ['liquidity', 'Liquidity'], ['send', 'Send'], ['pools', 'Pools'], ['analytics', 'Analytics']]
 
 export function Header() {
   const { tab, setTab, block, rpcDown } = useApp()
