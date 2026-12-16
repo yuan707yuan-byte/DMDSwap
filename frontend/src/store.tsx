@@ -6,6 +6,7 @@ import { CHAIN_ID, IS_DEPLOYED, LIMITS } from './lib/config'
 import { checkDeploymentConsistency } from './lib/dex'
 import { friendlyError } from './lib/errors'
 import { activeNameOf } from './lib/resolve'
+import { addressForTab, tabFromLocation } from './lib/route'
 import { OFFICIAL_ADDRESSES, OFFICIAL_TOKENS } from './lib/officialTokens'
 import { CORE_TOKENS, loadImportedTokens, saveImportedTokens, tokenKey } from './lib/tokens'
 import { simulateAndSend, waitFinal, type ContractCall } from './lib/tx'
@@ -84,22 +85,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [official, setOfficial] = useState<Token[]>(OFFICIAL_TOKENS)
   const [refreshKey, setRefreshKey] = useState(0)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [tab, setTab] = useState<Tab>(() => (window.location.pathname.replace(/\/+$/, '') === '/analytics' ? 'analytics' : 'swap'))
+  const [tab, setTab] = useState<Tab>(() => tabFromLocation(window.location.pathname, window.location.hash))
   const [liquidityPrefill, setLiquidityPrefill] = useState<[Token, Token] | null>(null)
   const toastId = useRef(0)
   const walletClient = useRef<WalletClient | null>(null)
 
   useEffect(() => discoverWallets(setWallets), [])
 
-  // The Analytics tab has its own address (dmdswap.xyz/analytics) so it can be shared; the other tabs live at /.
+  // The Analytics tab has its own address, dmdswap.xyz/#analytics, so it can be shared (see lib/route.ts).
   useEffect(() => {
     try {
-      const onAnalytics = window.location.pathname.replace(/\/+$/, '') === '/analytics'
-      if (onAnalytics !== (tab === 'analytics')) {
-        window.history.replaceState(null, '', (tab === 'analytics' ? '/analytics' : '/') + window.location.search + window.location.hash)
-      }
+      const { pathname, search, hash } = window.location
+      const next = addressForTab(tab, pathname, search, hash)
+      if (next) window.history.replaceState(null, '', next)
     } catch { /* ignore */ }
   }, [tab])
+  useEffect(() => {
+    const onHash = () => {
+      if (tabFromLocation(window.location.pathname, window.location.hash) === 'analytics') setTab('analytics')
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
 
   // Refuse to trade against a stale or mismatched configuration (checked once the network answers).
   const chainUp = !!block
