@@ -7,18 +7,19 @@ import { SettingsPanel } from '../components/Settings'
 import { useBalance } from '../hooks/useBalance'
 import { useDebounced } from '../hooks/useDebounced'
 import { useRecipient } from '../hooks/useRecipient'
-import { IS_DEPLOYED, LIMITS } from '../lib/config'
+import { EXPLORER_URL, IS_DEPLOYED, LIMITS } from '../lib/config'
 import { bestQuote, planSwap, planWrap, wrapMode, type Quote } from '../lib/dex'
 import { formatAmount, formatBps, parseAmount, toInputString } from '../lib/format'
 import { maxInWithSlippage, minOutWithSlippage } from '../lib/math'
 import { resolveDmdName } from '../lib/resolve'
-import { DMD, tokenKey } from '../lib/tokens'
+import { parseSwapLink, withoutSwapLink } from '../lib/swapLink'
+import { DMD, WDMD, fetchTokenMeta, isUnverified, tokenKey } from '../lib/tokens'
 import { approvalSteps, deadlineFromChain } from '../lib/tx'
 import type { Recipient, Token } from '../lib/types'
 import { useApp, type TxStep } from '../store'
 
 export function SwapView() {
-  const { account, wrongChain, settings, runTx, block, switchChain, configProblem } = useApp()
+  const { account, wrongChain, settings, runTx, block, switchChain, configProblem, tokens } = useApp()
   const [tokenIn, setTokenIn] = useState<Token | null>(DMD)
   const [tokenOut, setTokenOut] = useState<Token | null>(null)
   const [inStr, setInStr] = useState('')
@@ -31,10 +32,43 @@ export function SwapView() {
   const [reviewing, setReviewing] = useState(false)
   const [turns, setTurns] = useState(0)
   const [inverted, setInverted] = useState(false)
+  const [linkedUnverified, setLinkedUnverified] = useState<Token[]>([])
+  const [link] = useState(() => parseSwapLink(window.location.search))
   const balIn = useBalance(tokenIn)
   const balOut = useBalance(tokenOut)
   const r = useRecipient(true, [tokenIn, tokenOut])
 
+  // A prefilled swap link (dmdswap.xyz/?in=DMD&out=0x…&amount=10, see lib/swapLink.ts) fills in the form once.
+  // Tokens not on the official list are loaded as unverified and flagged below; nothing is imported or signed.
+  useEffect(() => {
+    if (!link) return
+    try {
+      const { pathname, search, hash } = window.location
+      window.history.replaceState(null, '', `${pathname}${withoutSwapLink(search)}${hash}`)
+    } catch { /* ignore */ }
+    let live = true
+    const resolve = async (v: string | undefined): Promise<Token | null> => {
+      if (!v) return null
+      if (v === 'DMD') return DMD
+      if (v === 'WDMD') return WDMD
+      const known = tokens.find((t) => t.address !== 'native' && t.address.toLowerCase() === v.toLowerCase())
+      if (known) return known
+      if (!IS_DEPLOYED) return null
+      return fetchTokenMeta(v as `0x${string}`, 'pool').catch(() => null)
+    }
+    void Promise.all([resolve(link.in), resolve(link.out)]).then(([a, b]) => {
+      if (!live) return
+      if (a) setTokenIn(a)
+      if (b && (!a || tokenKey(a) !== tokenKey(b))) setTokenOut(b)
+      if (link.amount && (a || !link.in)) { setEdited('in'); setInStr(link.amount) }
+      setLinkedUnverified([a, b].filter((t): t is Token => !!t && isUnverified(t)))
+    })
+    return () => {
+      live = false
+    }
+  }, [link]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const flagged = linkedUnverified.filter((t) => (tokenIn && tokenKey(t) === tokenKey(tokenIn)) || (tokenOut && tokenKey(t) === tokenKey(tokenOut)))
   const wrap = tokenIn && tokenOut ? wrapMode(tokenIn, tokenOut) : null
   const typedToken = edited === 'in' ? tokenIn : tokenOut
   const typedStr = edited === 'in' ? inStr : outStr
@@ -131,6 +165,13 @@ export function SwapView() {
           balance={balOut} loading={edited === 'in' && quoteState === 'loading'} />
 
         <RecipientField r={r} allowSelf />
+
+        {flagged.map((t) => t.address !== 'native' && (
+          <p key={t.address} className="hint warn">
+            This link opened {t.symbol}, which isn’t on the official token list. Anyone can make a token with any name.
+            Check its contract <a href={`${EXPLORER_URL}/address/${t.address}`} target="_blank" rel="noreferrer noopener"><code className="mono-addr">{t.address}</code></a> before you swap.
+          </p>
+        ))}
 
         {quote && tokenIn && tokenOut && amountIn && amountOut && (
           <TradeDetails quote={quote} tokenIn={tokenIn} tokenOut={tokenOut} slippageBps={settings.slippageBps} inverted={inverted} onInvert={() => setInverted((v) => !v)} quoteBlock={quoteBlock} />
